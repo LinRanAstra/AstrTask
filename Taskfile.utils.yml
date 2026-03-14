@@ -1,0 +1,30 @@
+version: '3'
+
+tasks:
+  log:start:
+    desc: 输出开始日志
+    cmds:
+      - echo "=========================================="
+      - echo " [START] {{.MESSAGE}}"
+      - echo "=========================================="
+    silent: true
+
+  log:info:
+    desc: 输出信息日志
+    cmds:
+      - echo " [INFO] {{.MESSAGE}}"
+    silent: true
+
+  log:error:
+    desc: 输出错误日志
+    cmds:
+      - echo " [ERROR] {{.MESSAGE}}" >&2
+    silent: true
+
+  log:success:
+    desc: 输出成功日志
+    cmds:
+      - echo "=========================================="
+      - echo " [SUCCESS] {{.MESSAGE}}"
+      - echo "=========================================="
+    silent: true

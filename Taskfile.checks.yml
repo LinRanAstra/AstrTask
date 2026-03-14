@@ -1,0 +1,93 @@
+version: '3'
+
+includes:
+  utils: ./Taskfile.utils.yml
+
+vars:
+  TARGET_DIR: "{{.HOME}}/Astrtask"
+
+tasks:
+  all:
+    desc: 运行所有检查项
+    deps:
+      #- task: os
+      - task: root
+      #- task: directory
+      #- task: network
+      - task: region
+    silent: true
+
+  root:
+    desc: 检查是否为非 Root 权限 (安全策略)
+    cmds:
+      - task: utils:log:info
+        vars: { MESSAGE: "检查用户权限..." }
+      - echo "当前用户 ID $(id -u)"
+    preconditions:
+      - sh: '[ "$(id -u)" != "0" ]'
+        msg: |
+          [严重错误] 检测到 Root 权限！
+          为了安全起见，禁止在用户目录 (~/{{.PROJECT_NAME}}) 下以 root 身份运行。
+          请使用普通用户执行此脚本。
+    silent: true
+
+  directory:
+    desc: 检查是否在正确的用户目录下
+    cmds:
+      - task: utils:log:info
+        vars: { MESSAGE: "检查工作目录..." }
+      - echo "当前目录：$PWD"
+      - echo "目标目录：{{.TARGET_DIR}}"
+    preconditions:
+      - sh: '[ "$PWD" = "{{.TARGET_DIR}}" ]'
+        msg: |
+          [严重错误] 目录不匹配！
+          当前目录：$PWD
+          期望目录：{{.TARGET_DIR}}
+          请切换到 ~/Astrtask 目录下运行。
+    silent: true
+
+  os:
+    desc: 检查系统是否为 Debian amd64
+    cmds:
+      - task: utils:log:info
+        vars: { MESSAGE: "检查操作系统..." }
+      - echo "系统信息：$(cat /etc/os-release | grep PRETTY_NAME)"
+      - echo "架构信息：$(uname -m)"
+    preconditions:
+      - sh: 'grep -q ID=debian /etc/os-release'
+        msg: "[严重错误] 操作系统不是 Debian。当前脚本仅支持 Debian 系统。"
+      - sh: '[ "$(uname -m)" = "x86_64" ]'
+        msg: "[严重错误] 系统架构不是 amd64 (x86_64)。当前检测到：$(uname -m)"
+    silent: true
+
+  network:
+    desc: 检查网络连接状态
+    cmds:
+      - task: utils:log:info
+        vars: { MESSAGE: "检查网络连通性..." }
+      - echo "测试连接：8.8.8.8"
+    preconditions:
+      - sh: 'curl -s --connect-timeout 5 --max-time 10 http://8.8.8.8 > /dev/null'
+        msg: |
+          [严重错误] 网络连接失败！
+          无法访问外部网络 (测试目标：8.8.8.8)。
+          请检查网线、WiFi 或防火墙设置。
+    silent: true
+
+  region:
+    desc: 检查服务器区域 (CN 或 国际互联网)
+    cmds:
+      - task: utils:log:info
+        vars: { MESSAGE: "检测网络区域..." }
+      - |
+        if curl -s --connect-timeout 5 --max-time 10 https://www.google.com > /dev/null 2>&1; then
+          echo "区域检测：国际互联网 (可访问 Google)"
+          export REGION_TYPE="INTERNATIONAL"
+        else
+          echo "区域检测：中国大陆 (CN) 或受限网络 (无法访问 Google)"
+          export REGION_TYPE="CN"
+        fi
+    # 区域检测通常不作为致命错误，但需确保检测命令本身不报错
+    ignore_error: false
+    silent: true

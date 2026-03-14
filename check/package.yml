@@ -1,0 +1,134 @@
+version: "3"
+
+vars:
+  # 默认超时设置
+  APT_TIMEOUT: "300"
+  # 是否自动确认安装（-y 标志）
+  APT_AUTO_CONFIRM: "true"
+
+tasks:
+  # ============================================================================
+  # 通用 APT 安装任务 - 核心逻辑
+  # ============================================================================
+  
+  apt-install:
+    desc: 通用 APT 包安装任务（内部使用）
+    summary: |
+      内部任务，用于实际执行 apt 安装。
+      通过 vars.PACKAGE 传入要安装的包名。
+      使用方式：task apt-install PACKAGE=nginx
+    cmds:
+      - |
+        echo "📦 正在安装: {{.PACKAGE}}..."
+        {{if eq .APT_AUTO_CONFIRM "true"}}sudo apt-get update && sudo apt-get install -y {{.PACKAGE}}{{else}}sudo apt-get update && sudo apt-get install {{.PACKAGE}}{{end}}
+        echo "✅ {{.PACKAGE}} 安装完成"
+    preconditions:
+      - sh: 'which apt-get > /dev/null 2>&1'
+        msg: "当前系统不支持 apt-get（非 Debian/Ubuntu 系统）"
+      - sh: '[ -n "{{.PACKAGE}}" ]'
+        msg: "未指定 PACKAGE 变量，用法: task apt-install PACKAGE=包名"
+    internal: true  # 标记为内部任务，不直接调用
+
+  # ============================================================================
+  # 智能检查与安装 - 供其他任务依赖使用
+  # ============================================================================
+  
+  ensure-package:
+    desc: 确保指定 APT 包已安装（缺少时自动安装）
+    summary: |
+      检查指定包是否已安装，如未安装则自动调用 apt-install。
+      用法：task ensure-package PACKAGE=curl
+      或在其他任务中作为依赖：deps: [ { task: ensure-package, vars: { PACKAGE: curl } } ]
+    cmds:
+      - echo "✅ {{.PACKAGE}} 已就绪"
+    status:
+      # 检查包是否已安装（多种检测方式）
+      - 'dpkg -l {{.PACKAGE}} 2>/dev/null | grep -q "^ii"'
+    deps:
+      - task: apt-install
+        vars:
+          PACKAGE: '{{.PACKAGE}}'
+
+  # ============================================================================
+  # 批量安装模式
+  # ============================================================================
+  
+  ensure-packages:
+    desc: 批量确保多个 APT 包已安装
+    summary: |
+      通过 PACKAGES 变量传入空格分隔的包名列表，自动检查并安装缺失的包。
+      用法：task ensure-packages PACKAGES="curl wget git"
+    cmds:
+      - echo "✅ 所有请求的包已就绪: {{.PACKAGES}}"
+    deps:
+      - for: [{{.PACKAGES}}]
+        task: ensure-package
+        vars:
+          PACKAGE: '{{.ITEM}}'
+    preconditions:
+      - sh: '[ -n "{{.PACKAGES}}" ]'
+        msg: "未指定 PACKAGES 变量，用法: task ensure-packages PACKAGES='包1 包2 包3'"
+
+  # # ============================================================================
+  # # 使用示例：实际应用任务
+  # # ============================================================================
+  
+  # setup-dev-env:
+  #   desc: 示例：配置开发环境（自动安装必要工具）
+  #   summary: |
+  #     自动检查并安装开发所需的常用工具：
+  #     - curl, wget, git, build-essential, python3
+  #   cmds:
+  #     - echo "🚀 开发环境配置完成！"
+  #     - which curl && curl --version | head -1
+  #     - which git && git --version
+  #   deps:
+  #     - task: ensure-package
+  #       vars: { PACKAGE: curl }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: wget }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: git }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: build-essential }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: python3 }
+
+  # setup-docker:
+  #   desc: 示例：配置 Docker 环境（自动安装依赖）
+  #   cmds:
+  #     - echo "🐳 Docker 环境准备就绪"
+  #   deps:
+  #     - task: ensure-package
+  #       vars: { PACKAGE: apt-transport-https }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: ca-certificates }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: gnupg }
+  #     - task: ensure-package
+  #       vars: { PACKAGE: lsb-release }
+
+  # ============================================================================
+  # 工具任务
+  # ============================================================================
+  
+  list-installed:
+    desc: 列出系统中已安装的包（用于调试）
+    cmds:
+      - dpkg -l | grep '^ii' | awk '{print $2}' | sort
+
+  check-package:
+    desc: 检查特定包是否已安装（仅检查，不安装）
+    summary: "用法：task check-package PACKAGE=nginx"
+    cmds:
+      - |
+        if dpkg -l {{.PACKAGE}} 2>/dev/null | grep -q "^ii"; then
+          echo "✅ {{.PACKAGE}} 已安装"
+          dpkg -l {{.PACKAGE}} | grep "^ii"
+        else
+          echo "❌ {{.PACKAGE}} 未安装"
+          exit 1
+        fi
+    preconditions:
+      - sh: '[ -n "{{.PACKAGE}}" ]'
+        msg: "请指定 PACKAGE 变量"

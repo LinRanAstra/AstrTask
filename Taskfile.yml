@@ -1,0 +1,43 @@
+version: '3'
+
+includes:
+  checks: ./Taskfile.checks.yml
+  utils: ./Taskfile.utils.yml
+
+vars:
+  PROJECT_NAME: Astrtask
+  REQUIRED_DIR: "{{.HOME}}/Astrtask"
+  TARGET_OS: debian
+  TARGET_ARCH: amd64
+
+tasks:
+  default:
+    desc: 检查环境完整性
+    
+    cmds:
+      - task: validate
+  
+
+  validate:
+    desc: 执行所有环境检查
+    summary: |
+      执行完整的环境验证流程，包括：
+      1. 权限检查 (非 Root)
+      2. 目录检查 (~/Astrtask)
+      3. 系统检查 (Debian amd64)
+      4. 网络连通性
+      5. 区域检测 (CN/Intl)
+    cmds:
+      - task: utils:log:start
+        vars: { MESSAGE: "开始环境完整性检查" }
+      - task: checks:all
+        vars: {
+          TARGET_OS: debian,
+          TARGET_ARCH: amd64,
+          TARGET_DIR: "{{.HOME}}/Astrtask", # 目标目录
+          PROJECT_NAME: Astrtask
+        }
+      - task: utils:log:success
+        vars: { MESSAGE: "所有检查通过" }
+    silent: true
+

@@ -1,0 +1,14 @@
+# ~/.taskrc.yml 或项目根目录 .taskrc.yml
+version: '3'
+
+# 开启详细模式以便调试
+verbose: false
+
+# 开启错误立即停止
+failfast: true
+
+# 颜色输出
+color: true
+
+# 交互式提示 (如果缺少变量)
+interactive: false
